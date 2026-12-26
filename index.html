@@ -1,0 +1,1720 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Darkness</title>
+
+  <style>
+    /* ==========================================================================
+       DARKNESS - xatspace
+       Paleta: vermelho, preto e branco.
+       Para trocar tamanhos e cores, edite as variaveis abaixo (:root).
+       ========================================================================== */
+
+    :root {
+      /* cores */
+      --red: #eb0a23;
+      --red-dark: #7d0023;
+      --black: #0b0207;
+      --white: #fff;
+
+      /* tamanhos (o primeiro valor e o maximo; acompanham o tamanho da tela) */
+      --btn: min(200px, 30vmin);      /* buraco negro */
+      --item: min(112px, 16vmin);     /* circulo das redes */
+      --icon: calc(min(140px, 20vmin) * .38); /* emoji dentro do circulo */
+      --radius: min(260px, 33vmin);   /* distancia das redes ate o centro */
+
+      /* animacoes */
+      --orbit-speed: 12s;             /* volta completa das redes */
+      --pulse-btn: 3.4s;              /* pulso do buraco negro */
+      --pulse-item: 3.8s;             /* pulso das redes */
+      --ease-out: cubic-bezier(.2, .7, .3, 1);
+      --swallow: 1100ms;              /* duracao do fechamento (vem do CONFIG) */
+    }
+
+    /* ---------- base ---------- */
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #050103;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* camadas de efeitos (ficam sobre o fundo e nao recebem cliques) */
+    #waves,
+    #fx {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+    #waves { z-index: 0; }
+    #fx    { z-index: 5; }
+
+    /* ---------- menu central ---------- */
+
+    #menu {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font: 600 18px Georgia, serif;
+    }
+
+    /* botao central: buraco negro desenhado em canvas */
+    #btn {
+      position: relative;
+      z-index: 2;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: var(--btn);
+      height: var(--btn);
+      padding: 0;
+      overflow: hidden;
+      border: 2px solid transparent;
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+      transition: .3s;
+      animation: pulse-hole var(--pulse-btn) ease-in-out infinite;
+    }
+    #btn canvas {
+      border-radius: 50%;
+    }
+    #btn:hover,
+    #btn:focus-visible,
+    .open #btn {
+      transform: scale(1.2);
+    }
+
+    /* redes: ficam no centro e se espalham em triangulo quando o menu abre */
+    #sub {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      visibility: hidden;
+      opacity: 0;
+      transition: .3s;
+    }
+    .open #sub {
+      visibility: visible;
+      opacity: 1;
+      animation:
+        spin 1.2s var(--ease-out),
+        spin var(--orbit-speed) linear 1.2s infinite;
+    }
+
+    #sub a {
+      position: absolute;
+      top: calc(var(--item) / -2);
+      left: calc(var(--item) / -2);
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: var(--item);
+      height: var(--item);
+      padding: 0;
+      border: 2px solid var(--red);
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: 0 0 8px rgba(235, 10, 35, .55);
+      color: var(--white);
+      font-size: var(--icon);
+      line-height: 1;
+      text-decoration: none;
+      cursor: pointer;
+      translate: 0 0;
+      transition: .4s;
+    }
+    #sub a:hover,
+    #sub a:focus-visible {
+      background: rgba(235, 10, 35, .08);
+      box-shadow: 0 0 16px rgba(235, 10, 35, .9);
+      transform: scale(1.15);
+    }
+
+    /* posicao de cada rede (triangulo: cima, direita-baixo, esquerda-baixo) */
+    .open #sub a:nth-child(1) { translate: 0 calc(var(--radius) * -1); }
+    .open #sub a:nth-child(2) { translate: calc(var(--radius) * .866) calc(var(--radius) * .5); }
+    .open #sub a:nth-child(3) { translate: calc(var(--radius) * -.866) calc(var(--radius) * .5); }
+
+    /* cada icone gira ao contrario para ficar sempre em pe, e pulsa */
+    .open #sub a {
+      animation:
+        counter-spin 1.2s var(--ease-out),
+        counter-spin var(--orbit-speed) linear 1.2s infinite,
+        pulse-item var(--pulse-item) ease-in-out 1.2s infinite;
+    }
+
+    /* mouse em cima: a orbita pausa (o pulso continua) */
+    .open #sub:hover,
+    .open #sub:focus-within {
+      animation-play-state: paused;
+    }
+    .open #sub:hover a,
+    .open #sub:focus-within a {
+      animation-play-state: paused, paused, running;
+    }
+
+    /* ---------- fechando: as redes sao engolidas pelo buraco negro ---------- */
+
+    .closing #sub {
+      visibility: visible;
+      opacity: 1;
+      animation: swallow-spin var(--swallow) cubic-bezier(.55, .05, .95, .5) forwards;
+    }
+    .closing #sub a {
+      pointer-events: none;
+      transition: translate var(--swallow) cubic-bezier(.55, .05, .95, .5);
+      animation: swallow-item var(--swallow) cubic-bezier(.55, .05, .95, .5) forwards;
+    }
+    .swallowing #btn {
+      transform: scale(1.2);
+      animation: gulp var(--swallow) ease-in-out;
+    }
+
+    /* ---------- selo do criador (canto inferior direito) ---------- */
+
+    #creator {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 3;
+      width: 18px;
+      height: 18px;
+      font-family: Georgia, serif;
+    }
+
+    #star {
+      position: relative;
+      z-index: 2;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border: 1px solid var(--red-dark);
+      border-radius: 50%;
+      background: var(--black);
+      box-shadow: 0 0 6px var(--red-dark);
+      color: var(--white);
+      font-size: 10px;
+      line-height: 1;
+      cursor: pointer;
+      transition: .3s;
+      animation: pulse-glow 2.5s infinite;
+    }
+    #star:hover,
+    #star:focus-visible,
+    #creator.open #star {
+      border-color: var(--red);
+      box-shadow: 0 0 16px var(--red);
+      transform: scale(1.2);
+      animation: none;
+    }
+
+    /* estrelinhas que giram em volta do botao */
+    #orbit {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      opacity: 0;
+      pointer-events: none;
+      transition: .3s;
+    }
+    #creator.open #orbit {
+      opacity: 1;
+      animation: spin 4s linear infinite;
+    }
+    #orbit i {
+      position: absolute;
+      top: -4px;
+      left: -3px;
+      width: 6px;
+      height: 8px;
+      color: var(--red);
+      font: 6px/8px Georgia, serif;
+      text-align: center;
+    }
+    #orbit i:nth-child(1) { translate: 0 -14px; }
+    #orbit i:nth-child(2) { translate: 12px 7px; }
+    #orbit i:nth-child(3) { translate: -12px 7px; }
+
+    /* cartao com o nome */
+    #nick {
+      position: absolute;
+      right: 0;
+      bottom: 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      padding: 6px 11px 7px;
+      border: 1px solid var(--red-dark);
+      border-radius: 10px;
+      background: linear-gradient(135deg, #1a0309, var(--black) 70%);
+      box-shadow: 0 0 14px rgba(235, 10, 35, .25), inset 0 0 8px rgba(125, 0, 35, .45);
+      color: var(--white);
+      font-size: 12px;
+      line-height: 1;
+      text-align: right;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+      visibility: hidden;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: .3s;
+    }
+    #creator.open #nick {
+      visibility: visible;
+      opacity: 1;
+      transform: none;
+    }
+    #nick:hover,
+    #nick:focus-visible {
+      border-color: var(--red);
+      background: linear-gradient(135deg, #2a0309, #120205 70%);
+      box-shadow: 0 0 18px rgba(235, 10, 35, .55), inset 0 0 8px rgba(235, 10, 35, .3);
+    }
+    #nick .name {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    #nick b {
+      color: var(--white);
+      font-size: 12px;
+      letter-spacing: .1em;
+      text-shadow: 0 0 8px rgba(235, 10, 35, .6);
+    }
+    #nick i {
+      color: var(--white);
+      font-size: 8.5px;
+      font-style: normal;
+      letter-spacing: .08em;
+    }
+    #nick .tm {
+      align-self: flex-start;
+      margin-left: -5px;
+      color: var(--red);
+      font-size: 6px;
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    /* ---------- cursor de brasa (so com mouse) ---------- */
+
+    html.hide-cursor,
+    html.hide-cursor * {
+      cursor: none !important;
+    }
+    #ember-cursor {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 7;
+      width: 8px;
+      height: 8px;
+      margin: -4px 0 0 -4px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--white) 0%, var(--red) 45%, var(--red) 80%, rgba(235, 10, 35, 0) 100%);
+      box-shadow: 0 0 4px 1px rgba(235, 10, 35, .7), 0 0 9px 2px rgba(235, 10, 35, .28);
+      opacity: 0;
+      pointer-events: none;
+      transition: width .2s, height .2s, margin .2s, opacity .25s, box-shadow .2s;
+      animation: flicker 1s ease-in-out infinite;
+    }
+    #ember-cursor.on {
+      opacity: 1;
+    }
+    #ember-cursor.target {            /* sobre algo clicavel */
+      width: 12px;
+      height: 12px;
+      margin: -6px 0 0 -6px;
+      box-shadow: 0 0 5px 1px rgba(235, 10, 35, .75), 0 0 12px 3px rgba(235, 10, 35, .35);
+    }
+    #ember-cursor.press {             /* mouse apertado */
+      width: 6px;
+      height: 6px;
+      margin: -3px 0 0 -3px;
+    }
+
+    /* ---------- aviso de erro da musica ---------- */
+
+    .music-notice {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      z-index: 6;
+      max-width: 320px;
+      padding: 8px 12px;
+      border: 1px solid var(--red-dark);
+      border-radius: 10px;
+      background: var(--black);
+      color: var(--white);
+      font: 12px Georgia, serif;
+      word-break: break-all;
+      pointer-events: none;
+    }
+
+    /* ---------- animacoes ---------- */
+
+    @keyframes spin         { to { rotate: 360deg; } }
+    @keyframes counter-spin { to { rotate: -360deg; } }
+
+    /* --a0 = angulo em que a orbita estava quando comecou a fechar */
+    @keyframes swallow-spin {
+      from { rotate: var(--a0, 0deg); }
+      85%  { opacity: 1; }
+      to   { rotate: calc(var(--a0, 0deg) + 540deg); opacity: 0; visibility: hidden; }
+    }
+    @keyframes swallow-item {
+      from { rotate: calc(var(--a0, 0deg) * -1); scale: 1; opacity: 1; }
+      to   { rotate: calc((var(--a0, 0deg) + 540deg) * -1); scale: .05; opacity: 0; }
+    }
+    @keyframes gulp {
+      0%, 60% { scale: 1; }
+      85%     { scale: 1.16; }
+      100%    { scale: 1; }
+    }
+    @keyframes pulse-hole {
+      0%, 100% { scale: 1; }
+      50%      { scale: 1.07; }
+    }
+    @keyframes pulse-item {
+      0%, 100% { scale: 1;   box-shadow: 0 0 6px var(--red-dark); }
+      50%      { scale: 1.1; box-shadow: 0 0 26px var(--red); }
+    }
+    @keyframes pulse-glow {
+      50% { box-shadow: 0 0 22px var(--red); }
+    }
+    @keyframes flicker {
+      0%, 100% { scale: 1; }
+      22%      { scale: 1.22; }
+      48%      { scale: .86; }
+      70%      { scale: 1.14; }
+    }
+
+    /* quem prefere menos movimento no sistema nao ve animacoes */
+    @media (prefers-reduced-motion: reduce) {
+      #btn,
+      #star,
+      #ember-cursor,
+      .open #sub,
+      .open #sub a,
+      #creator.open #orbit {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="scene"></canvas>
+  <canvas id="waves" aria-hidden="true"></canvas>
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <div id="menu">
+    <nav id="sub"></nav>
+    <button id="btn" type="button" aria-label="Redes sociais" aria-controls="sub" aria-expanded="false">
+      <canvas id="hole" aria-hidden="true"></canvas>
+    </button>
+  </div>
+
+  <div id="creator">
+    <a id="nick" role="link" tabindex="0" data-url="https://forum.xat.com/profile/39713/">
+      <span class="name"><b>L3OZ1N</b> <i>(636431610)</i><sup class="tm">™</sup></span>
+    </a>
+    <span id="orbit" aria-hidden="true"><i>✦</i><i>✦</i><i>✦</i></span>
+    <button id="star" type="button" aria-label="L3OZ1N" aria-expanded="false">★</button>
+  </div>
+
+  <script>
+    'use strict';
+
+    /* ==========================================================================
+       CONFIGURACAO - o que voce mais vai querer mudar fica aqui
+       ========================================================================== */
+
+    const CONFIG = {
+      /* redes sociais: { label, url, icon } (apague as que nao usar) */
+      links: [
+        { label: 'Xbox: The x LC',     url: 'https://play.xbox.com/user/The%20x%20LC', icon: '🎮' },
+        { label: 'X: @Hey_leozin',     url: 'https://x.com/Hey_leozin',                icon: '𝕏' },
+        { label: 'xat Forum: L3OZ1N',  url: 'https://forum.xat.com/profile/39713/',    icon: '💬' },
+      ],
+
+      /* musica: toca quando o meteoro comeca a cair e para quando o menu fecha */
+      music: {
+        src: 'musica.mp3',    // arquivo na mesma pasta do index.html (ou um link https direto)
+        volume: 0.8,          // 0 a 1
+        startAt: 0,           // segundo em que a musica comeca
+        showErrors: true,     // mostra um aviso discreto se a musica falhar
+      },
+
+      /* meteoro */
+      meteor: {
+        flightMs: 800,        // tempo da queda
+        shake: 16,            // forca do tremor da tela (pixels)
+      },
+
+      /* tempo que as redes levam para serem engolidas ao fechar */
+      swallowMs: 1100,
+
+      /* ondas que saem do buraco negro depois do impacto */
+      waves: {
+        durationMs: 4500,     // tempo que cada onda leva para se espalhar (maior = mais lenta)
+        intervalMs: 7500,     // tempo entre uma onda e a proxima
+        firstDelayMs: 1500,   // espera apos o impacto para sair a primeira
+      },
+
+      /* disco voador: passa rente as montanhas; a espera entre aparicoes e sorteada entre estes tempos */
+      ufo: {
+        firstMs: 3000,                    // o primeiro disco aparece 3 s depois de abrir a pagina
+        delaysMs: [20000, 30000, 40000],  // 20 s, 30 s ou 40 s (sorteado a cada vez)
+        crossMs: 9000,                    // tempo que ele leva para atravessar a tela
+        abductChance: 0.5,                // chance de, numa passagem, parar e abduzir alguem (0.5 = 1 em 2)
+        victims: ['person', 'cow', 'none'], // o que aparece no feixe, com chance igual para cada um (repita um item para ele ser mais comum)
+        abductMs: 6000,                   // tempo parado com o feixe de luz
+      },
+
+      /* estrelas cadentes do fundo: intervalo aleatorio entre min e max */
+      shootingStars: { minMs: 2000, maxMs: 7000 },
+
+      /* buraco negro */
+      blackHole: {
+        particles: 380,       // quantidade de particulas do disco
+        tilt: 0.17,           // inclinacao do disco (menor = mais "de lado")
+        angle: -0.12,         // rotacao do disco (radianos)
+        speed: 0.9,           // velocidade do giro
+      },
+    };
+
+    const COLOR = { white: '255,255,255', red: '235,10,35' };
+
+    /* ==========================================================================
+       UTILITARIOS
+       ========================================================================== */
+
+    const $ = (selector) => document.querySelector(selector);
+    const rand = (min, max) => min + Math.random() * (max - min);
+    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    const TAU = Math.PI * 2;
+
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isDesktopPointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+    /* ajusta um canvas ao tamanho da janela (com nitidez em telas retina) */
+    function fitToWindow(canvas, ctx) {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      const w = innerWidth;
+      const h = innerHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w, h };
+    }
+
+    function createOverlayCanvas(id, zIndex) {
+      const canvas = document.createElement('canvas');
+      canvas.id = id;
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.style.cssText =
+        `position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:${zIndex}`;
+      return canvas;
+    }
+
+    /* posicao do fundo em relacao ao mouse (-1 a 1), compartilhada pelos efeitos */
+    const parallax = { x: 0, y: 0, smoothX: 0, smoothY: 0 };
+
+    /* ==========================================================================
+       FUNDO: ceu, estrelas, silhueta, nevoa, brasas e estrelas cadentes
+       ========================================================================== */
+
+    function initBackground() {
+      const canvas = $('#scene');
+      const ctx = canvas.getContext('2d');
+      let width, height, backdrop;
+      let embers = [];
+      let fog = [];
+      let shootingStars = [];
+      let nextStarAt = 1000;
+
+      /* imagem estatica do fundo (desenhada uma vez por tamanho de tela) */
+      function paintBackdrop() {
+        backdrop = document.createElement('canvas');
+        backdrop.width = width;
+        backdrop.height = height;
+        const g = backdrop.getContext('2d');
+
+        const sky = g.createLinearGradient(0, 0, 0, height);
+        sky.addColorStop(0, '#030002');
+        sky.addColorStop(.6, '#12020a');
+        sky.addColorStop(1, '#250205');
+        g.fillStyle = sky;
+        g.fillRect(0, 0, width, height);
+
+        for (let i = 0; i < width * height / 6000; i++) {
+          g.fillStyle = `rgba(${COLOR.white},${rand(.1, .6)})`;
+          g.fillRect(rand(0, width), rand(0, height * .7), 1, 1);
+        }
+
+        g.fillStyle = '#020001';
+        g.beginPath();
+        g.moveTo(0, height);
+        for (let x = 0; x <= width + 40; x += 40) {
+          g.lineTo(x, height * .9 + Math.sin(x * .008) * height * .025 + rand(-5, 5));
+        }
+        g.lineTo(width, height);
+        g.fill();
+
+        const vignette = g.createRadialGradient(
+          width / 2, height / 2, Math.min(width, height) * .35,
+          width / 2, height / 2, Math.max(width, height) * .75
+        );
+        vignette.addColorStop(0, 'rgba(0,0,0,0)');
+        vignette.addColorStop(1, 'rgba(0,0,0,.85)');
+        g.fillStyle = vignette;
+        g.fillRect(0, 0, width, height);
+      }
+
+      const newEmber = (anywhere) => ({
+        x: rand(0, width),
+        y: anywhere ? rand(0, height) : height + 10,
+        size: rand(.6, 2.4),
+        speed: rand(.2, .9),
+        phase: rand(0, 7),
+      });
+
+      function setup() {
+        width = canvas.width = innerWidth || 1280;
+        height = canvas.height = innerHeight || 720;
+        paintBackdrop();
+        embers = Array.from({ length: Math.min(110, width / 12) }, () => newEmber(true));
+        fog = Array.from({ length: 9 }, () => ({
+          x: rand(0, width),
+          y: rand(height * .7, height),
+          size: rand(width * .15, width * .3),
+          speed: rand(.1, .4),
+        }));
+      }
+
+      function drawShootingStars(time) {
+        if (time >= nextStarAt) {
+          const angle = rand(.45, 1.15);
+          const speed = rand(6, 11);
+          const side = Math.random() < .5 ? 1 : -1;
+          shootingStars.push({
+            x: rand(0, width),
+            y: rand(-20, height * .45),
+            dx: Math.cos(angle) * speed * side,
+            dy: Math.sin(angle) * speed,
+            tail: rand(90, 220),
+            age: 0,
+            life: rand(55, 100),
+          });
+          nextStarAt = time + rand(CONFIG.shootingStars.minMs, CONFIG.shootingStars.maxMs);
+        }
+
+        shootingStars = shootingStars.filter((s) => {
+          s.x += s.dx;
+          s.y += s.dy;
+          s.age++;
+          const alpha = Math.max(0, Math.sin(Math.PI * s.age / s.life));
+          const speed = Math.hypot(s.dx, s.dy);
+          const tailX = s.x - s.dx / speed * s.tail;
+          const tailY = s.y - s.dy / speed * s.tail;
+
+          const trail = ctx.createLinearGradient(s.x, s.y, tailX, tailY);
+          trail.addColorStop(0, `rgba(${COLOR.white},${alpha})`);
+          trail.addColorStop(.3, `rgba(${COLOR.red},${alpha * .6})`);
+          trail.addColorStop(1, `rgba(${COLOR.red},0)`);
+          ctx.strokeStyle = trail;
+          ctx.lineWidth = 2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y);
+          ctx.lineTo(tailX, tailY);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(${COLOR.white},${alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 1.8, 0, TAU);
+          ctx.fill();
+          return s.age < s.life;
+        });
+      }
+
+      /* --- disco voador --- */
+      let ufo = null;
+      let nextUfoAt = performance.now() + CONFIG.ufo.firstMs;
+
+      function drawUfo(time) {
+        const cfg = CONFIG.ufo;
+        if (!ufo) {
+          if (time < nextUfoAt) return;
+          ufo = {
+            start: time,
+            dir: Math.random() < .5 ? 1 : -1,
+            size: Math.max(9, Math.min(width, height) * .016),
+            phase: rand(0, 7),
+            abduct: Math.random() < cfg.abductChance, // 1 chance em 2: para e abduz alguem
+            kind: pick(cfg.victims),                   // 'person', 'cow' ou 'none' (so o feixe)
+            stopAt: rand(.1, .9),                    // para em qualquer ponto das montanhas (fracao do caminho)
+          };
+        }
+
+        /* linha do tempo: voo ate o ponto -> (parada com feixe) -> voo ate o fim */
+        const elapsed = time - ufo.start;
+        const pauseMs = ufo.abduct ? cfg.abductMs : 0;
+        const seg1 = ufo.stopAt * cfg.crossMs;
+        const seg2 = (1 - ufo.stopAt) * cfg.crossMs;
+        let t;
+        let hold = 0;      // 0 a 1: intensidade do feixe durante a parada
+        let progress = 0;  // 0 a 1: andamento da abducao
+        if (elapsed < seg1) {
+          const u = elapsed / seg1;
+          t = ufo.stopAt * (ufo.abduct ? Math.sin(u * Math.PI / 2) : u); // freia suave
+        } else if (elapsed < seg1 + pauseMs) {
+          const pt = elapsed - seg1;
+          t = ufo.stopAt;
+          progress = pt / pauseMs;
+          hold = Math.max(0, Math.min(1, pt / 800, (pauseMs - pt) / 800));
+        } else {
+          const u = (elapsed - seg1 - pauseMs) / seg2;
+          if (u >= 1) {
+            ufo = null;
+            nextUfoAt = time + pick(cfg.delaysMs);
+            return;
+          }
+          t = ufo.stopAt + (1 - ufo.stopAt) * (ufo.abduct ? 1 - Math.cos(u * Math.PI / 2) : u); // acelera suave
+        }
+
+        const { size, dir, phase } = ufo;
+        const travel = (width + size * 4) * t;
+        const x = dir > 0 ? -size * 2 + travel : width + size * 2 - travel;
+        const ridge = height * .9 + Math.sin(x * .008) * height * .025;
+        const lift = hold * height * .04; // sobe um pouco para abduzir
+        const y = ridge - height * .035 - lift + Math.sin(time / 700 + phase) * size * .25;
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        /* feixe de luz + a "vitima" subindo */
+        if (hold > 0) {
+          const topY = size * .22;
+          const groundY = ridge - y + 2;
+          const flicker = .85 + .15 * Math.sin(time / 60);
+          const beam = ctx.createLinearGradient(0, topY, 0, groundY);
+          beam.addColorStop(0, `rgba(${COLOR.white},${.6 * hold * flicker})`);
+          beam.addColorStop(1, `rgba(${COLOR.red},${.2 * hold * flicker})`);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(-size * .38, topY);
+          ctx.lineTo(size * .38, topY);
+          ctx.lineTo(size * .95, groundY);
+          ctx.lineTo(-size * .95, groundY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = `rgba(${COLOR.red},${.45 * hold})`;
+          ctx.beginPath();
+          ctx.ellipse(0, groundY, size * .95, size * .12, 0, 0, TAU);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+
+          const rise = Math.min(1, Math.max(0, (progress - .1) / .75));
+          const eased = rise * rise * (3 - 2 * rise);
+          const fy = groundY + (topY + size * .12 - groundY) * eased;
+          const fade = hold * (1 - Math.pow(rise, 6));
+          if (ufo.kind !== 'none' && fade > .02) {
+            ctx.save();
+            ctx.translate(Math.sin(time / 180) * size * .05, fy);
+            ctx.rotate(Math.sin(time / 260) * .35 * eased);
+            ctx.strokeStyle = `rgba(${COLOR.white},${fade})`;
+            ctx.fillStyle = `rgba(${COLOR.white},${fade})`;
+            ctx.lineWidth = Math.max(1, size * .05);
+            ctx.lineCap = 'round';
+            if (ufo.kind === 'cow') {
+              ctx.scale(.75, .75); // vaca do mesmo tamanho que a pessoa
+              /* vaca (olhando para a esquerda): corpo, cabeca, pernas, rabo e manchas */
+              ctx.beginPath();
+              ctx.ellipse(0, 0, size * .21, size * .1, 0, 0, TAU);
+              ctx.fill();
+              ctx.beginPath();
+              ctx.ellipse(-size * .25, -size * .04, size * .075, size * .06, -.3, 0, TAU);
+              ctx.fill();
+              ctx.beginPath();
+              for (const lx of [-.13, -.07, .08, .14]) {
+                ctx.moveTo(size * lx, size * .07);
+                ctx.lineTo(size * lx, size * .19);
+              }
+              ctx.moveTo(size * .2, -size * .04);
+              ctx.lineTo(size * .26, size * .05);
+              ctx.stroke();
+              ctx.fillStyle = `rgba(0,0,0,${fade})`;
+              ctx.beginPath();
+              ctx.ellipse(-size * .05, -size * .02, size * .06, size * .045, 0, 0, TAU);
+              ctx.ellipse(size * .09, size * .02, size * .05, size * .04, 0, 0, TAU);
+              ctx.fill();
+            } else {
+            ctx.beginPath();
+            ctx.arc(0, -size * .17, size * .06, 0, TAU);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(0, -size * .1);
+            ctx.lineTo(0, size * .06);
+            ctx.moveTo(-size * .07, -size * .16 - size * .02);
+            ctx.lineTo(0, -size * .06);
+            ctx.lineTo(size * .07, -size * .18);
+            ctx.moveTo(0, size * .06);
+            ctx.lineTo(-size * .05, size * .17);
+            ctx.moveTo(0, size * .06);
+            ctx.lineTo(size * .05, size * .17);
+            ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+
+        ctx.rotate(Math.sin(time / 900 + phase) * .06);
+
+        const glow = ctx.createRadialGradient(0, size * .3, 0, 0, size * .3, size * 1.8);
+        glow.addColorStop(0, `rgba(${COLOR.red},.28)`);
+        glow.addColorStop(1, `rgba(${COLOR.red},0)`);
+        ctx.fillStyle = glow;
+        ctx.fillRect(-size * 2, -size * 1.5, size * 4, size * 4);
+
+        const dome = ctx.createLinearGradient(0, -size * .55, 0, 0);
+        dome.addColorStop(0, `rgba(${COLOR.white},.8)`);
+        dome.addColorStop(1, `rgba(${COLOR.red},.35)`);
+        ctx.fillStyle = dome;
+        ctx.beginPath();
+        ctx.ellipse(0, -size * .1, size * .5, size * .42, 0, Math.PI, 0);
+        ctx.fill();
+
+        const body = ctx.createLinearGradient(0, -size * .3, 0, size * .3);
+        body.addColorStop(0, '#e6e6e6');
+        body.addColorStop(.5, '#6a6a6a');
+        body.addColorStop(1, '#1a1a1a');
+        ctx.fillStyle = body;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, size, size * .3, 0, 0, TAU);
+        ctx.fill();
+
+        for (let i = 0; i < 5; i++) {
+          const lx = (i - 2) * size * .36;
+          const on = Math.floor(time / 220 + i) % 2 === 0;
+          ctx.fillStyle = on ? `rgba(${COLOR.red},1)` : `rgba(${COLOR.white},.55)`;
+          ctx.beginPath();
+          ctx.arc(lx, size * .08 + Math.abs(lx) * .05, size * .07, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function draw(time) {
+        parallax.smoothX += (parallax.x - parallax.smoothX) * .06;
+        parallax.smoothY += (parallax.y - parallax.smoothY) * .06;
+        ctx.drawImage(backdrop, -16 - parallax.smoothX * 12, -16 - parallax.smoothY * 12, width + 32, height + 32);
+
+        for (const f of fog) {
+          f.x += f.speed;
+          if (f.x - f.size > width) f.x = -f.size;
+          const fx = f.x + parallax.smoothX * 26;
+          const fy = f.y + parallax.smoothY * 26;
+          const haze = ctx.createRadialGradient(fx, fy, 0, fx, fy, f.size);
+          haze.addColorStop(0, 'rgba(130,0,35,.11)');
+          haze.addColorStop(1, 'rgba(130,0,35,0)');
+          ctx.fillStyle = haze;
+          ctx.fillRect(fx - f.size, fy - f.size, f.size * 2, f.size * 2);
+        }
+
+        embers.forEach((e, i) => {
+          e.y -= e.speed;
+          e.x += Math.sin(time / 900 + e.phase) * .35;
+          if (e.y < -10) embers[i] = newEmber(false);
+          ctx.fillStyle = `rgba(${COLOR.red},${.35 + .35 * Math.sin(time / 300 + e.phase)})`;
+          ctx.beginPath();
+          ctx.arc(e.x + parallax.smoothX * 44, e.y + parallax.smoothY * 44, e.size, 0, TAU);
+          ctx.fill();
+        });
+
+        if (!reduceMotion) {
+          drawShootingStars(time);
+          drawUfo(time);
+          requestAnimationFrame(draw);
+        }
+      }
+
+      addEventListener('resize', () => {
+        setup();
+        if (reduceMotion) draw(0);
+      });
+      setup();
+      draw(0);
+    }
+
+    /* ==========================================================================
+       MUSICA
+       ========================================================================== */
+
+    const music = (() => {
+      let audio = null;
+      let noticeTimer = null;
+
+      function notice(text) {
+        if (!CONFIG.music.showErrors) return;
+        let el = $('.music-notice');
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'music-notice';
+          document.body.appendChild(el);
+        }
+        el.textContent = '♪ ' + text;
+        el.style.display = 'block';
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => { el.style.display = 'none'; }, 15000);
+      }
+
+      const notFoundMessage = (src) =>
+        `Nao consegui abrir a musica. O navegador procurou em: ${src} (confira se o arquivo esta nesse endereco e o nome esta igual).`;
+
+      function stop() {
+        if (!audio) return;
+        audio.pause();
+        audio = null;
+      }
+
+      function play() {
+        stop();
+        const { src, volume, startAt } = CONFIG.music;
+        try {
+          audio = new Audio(src);
+          audio.volume = volume;
+          audio.addEventListener('loadedmetadata', () => {
+            if (startAt) audio.currentTime = startAt;
+          });
+          audio.addEventListener('error', () => notice(notFoundMessage(audio ? audio.src : src)));
+          audio.play().catch((error) => {
+            const name = error && error.name;
+            if (name === 'NotAllowedError') notice('O navegador bloqueou o som automatico. Clique de novo no botao.');
+            else if (name === 'NotSupportedError') notice(notFoundMessage(audio ? audio.src : src));
+            else if (name !== 'AbortError') notice(`A musica nao iniciou (${name || 'erro'}).`);
+          });
+        } catch (error) { /* sem audio disponivel: segue sem musica */ }
+      }
+
+      return { play, stop };
+    })();
+
+    /* ==========================================================================
+       ONDAS: saem do buraco negro depois do meteoro, enquanto o menu esta aberto
+       ========================================================================== */
+
+    const shockwaves = (() => {
+      const canvas = $('#waves');
+      const ctx = canvas.getContext('2d');
+      const button = $('#btn');
+      const RING_COLORS = [COLOR.white, COLOR.red, COLOR.red];
+      let waves = [];
+      let timer = null;
+      let looping = false;
+      let active = false;
+
+      function frame() {
+        looping = true;
+        const { w, h } = fitToWindow(canvas, ctx);
+        ctx.clearRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'lighter';
+
+        const rect = button.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const baseRadius = rect.width / 2;
+        const maxRadius = Math.hypot(w / 2, h / 2) * 1.05;
+        const now = performance.now();
+        const { durationMs } = CONFIG.waves;
+
+        waves = waves.filter((wave) => now - wave.start < durationMs);
+        for (const wave of waves) {
+          const t = (now - wave.start) / durationMs;
+          const radius = baseRadius + (maxRadius - baseRadius) * (1 - Math.pow(1 - t, 2));
+          const fade = Math.pow(1 - t, 1.3);
+
+          for (let ring = 0; ring < 3; ring++) {
+            const r = radius - ring * 20;
+            if (r <= baseRadius * .8) continue;
+            const lineWidth = (5 - ring * 1.3) * (1 - t * .6) + 1;
+            const alpha = fade * (1 - ring * .2);
+            ctx.strokeStyle = `rgba(${RING_COLORS[ring]},${alpha * .18})`;
+            ctx.lineWidth = lineWidth * 6;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, TAU);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(${RING_COLORS[ring]},${alpha})`;
+            ctx.lineWidth = lineWidth;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, TAU);
+            ctx.stroke();
+          }
+        }
+
+        ctx.globalCompositeOperation = 'source-over';
+        if (waves.length) {
+          requestAnimationFrame(frame);
+        } else {
+          looping = false;
+          ctx.clearRect(0, 0, w, h);
+        }
+      }
+
+      function emit() {
+        if (!active) return;
+        waves.push({ start: performance.now() });
+        if (!looping) frame();
+        timer = setTimeout(emit, CONFIG.waves.intervalMs);
+      }
+
+      function setActive(on) {
+        active = on;
+        clearTimeout(timer);
+        if (!on || reduceMotion) return;
+        timer = setTimeout(emit, CONFIG.waves.firstDelayMs);
+      }
+
+      return { setActive };
+    })();
+
+    /* ==========================================================================
+       METEORO: cai sobre o buraco negro, explode e entao abre as redes
+       ========================================================================== */
+
+    const meteor = (() => {
+      const canvas = $('#fx');
+      const ctx = canvas.getContext('2d');
+      const BLAST_COLORS = [COLOR.white, COLOR.white, COLOR.red, COLOR.red, COLOR.red];
+
+      /* targetX/Y: onde cai | onImpact: chamado no impacto | onEnd: chamado no fim */
+      function launch(targetX, targetY, onImpact, onEnd) {
+        if (reduceMotion) {
+          onImpact();
+          onEnd();
+          return;
+        }
+
+        const { w, h } = fitToWindow(canvas, ctx);
+        const scale = Math.min(1.8, Math.max(1, $('#btn').offsetWidth / 96));
+        const startX = targetX + Math.min(w, h) * .32;
+        const startY = -120;
+        const startTime = performance.now();
+        const { flightMs, shake } = CONFIG.meteor;
+
+        let hit = false;
+        let hitTime = 0;
+        let trail = [];
+        let sparks = [];
+        let debris = [];
+        let shockRings = [];
+
+        function frame(now) {
+          const t = Math.max(0, now - startTime);
+          ctx.clearRect(0, 0, w, h);
+          ctx.globalCompositeOperation = 'lighter';
+
+          /* --- queda --- */
+          if (!hit) {
+            const k = Math.min(t / flightMs, 1);
+            const ease = Math.pow(k, 2.1);
+            const x = startX + (targetX - startX) * ease;
+            const y = startY + (targetY - startY) * ease;
+            const radius = (12 + 16 * ease) * scale;
+
+            trail.push({ x, y, r: radius });
+            if (trail.length > 38) trail.shift();
+            ctx.lineCap = 'round';
+            for (let i = 1; i < trail.length; i++) {
+              const from = trail[i - 1];
+              const to = trail[i];
+              const q = i / trail.length;
+              const layers = [
+                [COLOR.red, q * .35, to.r * 2.4 * q],
+                [COLOR.red, q * .7, to.r * 1.5 * q],
+                [COLOR.white, q, to.r * .7 * q],
+              ];
+              for (const [color, alpha, lineWidth] of layers) {
+                ctx.strokeStyle = `rgba(${color},${alpha})`;
+                ctx.lineWidth = lineWidth;
+                ctx.beginPath();
+                ctx.moveTo(from.x, from.y);
+                ctx.lineTo(to.x, to.y);
+                ctx.stroke();
+              }
+            }
+
+            for (let i = 0; i < 4; i++) {
+              sparks.push({
+                x: x + rand(-radius, radius) * .6,
+                y: y + rand(-radius, radius) * .6,
+                vx: rand(-2.2, 2.2) + (startX - targetX) * .004,
+                vy: rand(-3, .5),
+                age: 0,
+                life: rand(28, 55),
+                color: BLAST_COLORS[Math.floor(rand(1, 5))],
+                size: rand(1, 3),
+              });
+            }
+
+            const glow = ctx.createRadialGradient(x, y, 0, x, y, radius * 3.2);
+            glow.addColorStop(0, `rgba(${COLOR.white},1)`);
+            glow.addColorStop(.18, `rgba(${COLOR.white},.95)`);
+            glow.addColorStop(.4, `rgba(${COLOR.red},.7)`);
+            glow.addColorStop(.7, `rgba(${COLOR.red},.28)`);
+            glow.addColorStop(1, `rgba(${COLOR.red},0)`);
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(x, y, radius * 3.2, 0, TAU);
+            ctx.fill();
+
+            if (k >= 1) {
+              hit = true;
+              hitTime = now;
+              onImpact();
+              for (let i = 0; i < 90; i++) {
+                const angle = rand(0, TAU);
+                const speed = rand(2, 13);
+                debris.push({
+                  x: targetX,
+                  y: targetY,
+                  vx: Math.cos(angle) * speed,
+                  vy: Math.sin(angle) * speed - rand(0, 3),
+                  age: 0,
+                  life: rand(35, 80),
+                  color: pick(BLAST_COLORS),
+                  size: rand(1.5, 4),
+                });
+              }
+              shockRings = [
+                { delay: 0,   color: COLOR.white, width: 7, strength: .9 },
+                { delay: 70,  color: COLOR.white, width: 5, strength: .8 },
+                { delay: 140, color: COLOR.red,   width: 4, strength: .7 },
+                { delay: 220, color: COLOR.red,   width: 3, strength: .55 },
+              ];
+            }
+          }
+
+          /* --- impacto: clarao, ondas de choque e tremor da tela --- */
+          const sinceHit = now - hitTime;
+          if (hit) {
+            if (sinceHit < 320) {
+              const fade = 1 - sinceHit / 320;
+              const flash = ctx.createRadialGradient(
+                targetX, targetY, 0,
+                targetX, targetY, Math.max(w, h) * .7 * (.4 + sinceHit / 320)
+              );
+              flash.addColorStop(0, `rgba(${COLOR.white},${fade})`);
+              flash.addColorStop(.25, `rgba(${COLOR.white},${fade * .7})`);
+              flash.addColorStop(1, `rgba(${COLOR.red},0)`);
+              ctx.fillStyle = flash;
+              ctx.fillRect(0, 0, w, h);
+            }
+
+            for (const ring of shockRings) {
+              const u = (sinceHit - ring.delay) / 900;
+              if (u <= 0 || u >= 1) continue;
+              const radius = Math.pow(u, .6) * Math.max(w, h) * .55;
+              const alpha = (1 - u) * ring.strength;
+              ctx.strokeStyle = `rgba(${ring.color},${alpha})`;
+              ctx.lineWidth = ring.width * (1 - u) + 1;
+              ctx.beginPath();
+              ctx.arc(targetX, targetY, radius, 0, TAU);
+              ctx.stroke();
+              ctx.strokeStyle = `rgba(${ring.color},${alpha * .25})`;
+              ctx.lineWidth = ring.width * (1 - u) * 5 + 2;
+              ctx.beginPath();
+              ctx.arc(targetX, targetY, radius, 0, TAU);
+              ctx.stroke();
+            }
+
+            const force = sinceHit < 520 ? shake * Math.pow(1 - sinceHit / 520, 2) : 0;
+            document.body.style.translate = force ? `${rand(-force, force)}px ${rand(-force, force)}px` : '';
+          }
+
+          /* --- faiscas e detritos --- */
+          for (const [list, gravity] of [[sparks, .06], [debris, .28]]) {
+            for (let i = list.length - 1; i >= 0; i--) {
+              const p = list[i];
+              p.age++;
+              p.x += p.vx;
+              p.y += p.vy;
+              p.vy += gravity;
+              p.vx *= .985;
+              if (p.age > p.life) { list.splice(i, 1); continue; }
+              const alpha = 1 - p.age / p.life;
+              ctx.fillStyle = `rgba(${p.color},${alpha})`;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size * (.5 + alpha), 0, TAU);
+              ctx.fill();
+              ctx.fillStyle = `rgba(${p.color},${alpha * .18})`;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size * 4 * alpha + 2, 0, TAU);
+              ctx.fill();
+            }
+          }
+
+          ctx.globalCompositeOperation = 'source-over';
+          if (!hit || sinceHit < 1200 || debris.length || sparks.length) {
+            requestAnimationFrame(frame);
+          } else {
+            ctx.clearRect(0, 0, w, h);
+            document.body.style.translate = '';
+            onEnd();
+          }
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      return { launch };
+    })();
+
+    /* ==========================================================================
+       MENU: botao central + redes sociais
+       ========================================================================== */
+
+    function initMenu() {
+      const menu = $('#menu');
+      const button = $('#btn');
+      const list = $('#sub');
+      let busy = false; // true enquanto o meteoro esta caindo
+
+      for (const link of CONFIG.links) {
+        const item = document.createElement('a');
+        item.textContent = link.icon;
+        item.setAttribute('aria-label', link.label);
+        item.setAttribute('role', 'link');
+        item.tabIndex = 0;
+        item.dataset.url = link.url; // sem href: o endereco nao aparece ao passar o mouse
+        list.appendChild(item);
+      }
+
+      const isOpen = () => menu.classList.contains('open');
+
+      document.documentElement.style.setProperty('--swallow', CONFIG.swallowMs + 'ms');
+
+      function setOpen(open) {
+        if (open) menu.classList.remove('closing', 'swallowing');
+        menu.classList.toggle('open', open);
+        button.setAttribute('aria-expanded', open);
+        shockwaves.setActive(open);
+      }
+
+      function close() {
+        music.stop();
+        if (!isOpen()) return;
+        if (reduceMotion) { setOpen(false); return; }
+
+        /* as redes continuam girando de onde estavam e caem para dentro do buraco negro */
+        list.style.setProperty('--a0', (parseFloat(getComputedStyle(list).rotate) || 0) + 'deg');
+        menu.classList.add('closing', 'swallowing');
+        setOpen(false);
+        busy = true;
+        setTimeout(() => {
+          menu.classList.remove('swallowing');
+          busy = false;
+        }, CONFIG.swallowMs);
+      }
+
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (busy) return;
+        if (isOpen()) { close(); return; }
+
+        const rect = button.getBoundingClientRect();
+        busy = true;
+        music.play();
+        meteor.launch(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+          () => setOpen(true),
+          () => { busy = false; }
+        );
+      });
+
+      document.addEventListener('click', (event) => {
+        if (!busy && !menu.contains(event.target)) close();
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') close();
+      });
+    }
+
+    /* ==========================================================================
+       SELO DO CRIADOR (estrela no canto)
+       ========================================================================== */
+
+    function initCreatorBadge() {
+      const badge = $('#creator');
+      const star = $('#star');
+
+      const setOpen = (open) => {
+        badge.classList.toggle('open', open);
+        star.setAttribute('aria-expanded', open);
+      };
+
+      star.addEventListener('click', () => setOpen(!badge.classList.contains('open')));
+      document.addEventListener('click', (event) => {
+        if (!badge.contains(event.target)) setOpen(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') setOpen(false);
+      });
+    }
+
+    /* ==========================================================================
+       LINKS: abrem em nova aba por clique ou Enter/Espaco
+       (nao usam href para o endereco nao aparecer no rodape do navegador)
+       ========================================================================== */
+
+    function initLinks() {
+      function open(event) {
+        const el = event.target.closest && event.target.closest('[data-url]');
+        if (!el) return;
+        if (event.type === 'keydown') {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+        }
+        window.open(el.dataset.url, '_blank', 'noopener,noreferrer');
+      }
+      document.addEventListener('click', open);
+      document.addEventListener('keydown', open);
+    }
+
+    /* ==========================================================================
+       EFEITOS DO MOUSE: fundo em profundidade, rastro de brasas, faiscas nas redes
+       ========================================================================== */
+
+    function initPointerEffects() {
+      if (reduceMotion) return;
+
+      const canvas = createOverlayCanvas('trail', 4);
+      const ctx = canvas.getContext('2d');
+      document.body.appendChild(canvas);
+
+      const SPARK_COLORS = [COLOR.white, COLOR.red, COLOR.red, COLOR.red];
+      const particles = [];
+      let running = false;
+      let hovered = null;
+      let touchTimer = null;
+      let lastX = null;
+      let lastY = null;
+
+      const linkUnder = (event) => event.target.closest && event.target.closest('#sub a');
+
+      /* --- fundo em profundidade: segue o mouse (ou a inclinacao do celular) --- */
+      addEventListener('pointermove', (e) => {
+        parallax.x = (e.clientX / innerWidth - .5) * 2;
+        parallax.y = (e.clientY / innerHeight - .5) * 2;
+      }, { passive: true });
+      document.addEventListener('mouseleave', () => { parallax.x = 0; parallax.y = 0; });
+
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+        const clamp = (v) => Math.max(-1, Math.min(1, v));
+        addEventListener('deviceorientation', (e) => {
+          if (e.gamma == null || e.beta == null) return;
+          parallax.x = clamp(e.gamma / 25);
+          parallax.y = clamp((e.beta - 45) / 25);
+        }, { passive: true });
+      }
+
+      /* --- particulas --- */
+      function spawn(x, y, vx, vy, life, size, gravity, isTrail) {
+        if (particles.length > 420) particles.shift();
+        particles.push({
+          x, y, vx, vy, gravity, size, life,
+          age: 0,
+          isTrail: !!isTrail,
+          color: isTrail ? pick([COLOR.white, COLOR.red]) : pick(SPARK_COLORS),
+        });
+        if (!running) loop();
+      }
+
+      function burst(el, count) {
+        const rect = el.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const radius = rect.width / 2;
+        for (let i = 0; i < count; i++) {
+          const angle = rand(0, TAU);
+          const speed = rand(1.5, 5);
+          spawn(
+            cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius,
+            Math.cos(angle) * speed, Math.sin(angle) * speed,
+            rand(35, 70), rand(1.2, 3), .05
+          );
+        }
+      }
+
+      function loop() {
+        running = true;
+        const { w, h } = fitToWindow(canvas, ctx);
+        ctx.clearRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'lighter';
+
+        /* faiscas continuas enquanto o mouse esta sobre uma rede */
+        if (hovered) {
+          const rect = hovered.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const radius = rect.width / 2;
+          for (let i = 0; i < 3; i++) {
+            const angle = rand(0, TAU);
+            const speed = rand(.6, 2.4);
+            spawn(
+              cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius,
+              Math.cos(angle) * speed, Math.sin(angle) * speed - .4,
+              rand(30, 55), rand(1, 2.6), .04
+            );
+          }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.age++;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += p.gravity;
+          p.vx *= .99;
+          if (p.age > p.life) { particles.splice(i, 1); continue; }
+
+          const alpha = 1 - p.age / p.life;
+          ctx.fillStyle = `rgba(${p.color},${alpha})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (.5 + alpha), 0, TAU);
+          ctx.fill();
+          if (!p.isTrail) { // so as faiscas tem halo; o rastro e fino e focado
+            ctx.fillStyle = `rgba(${p.color},${alpha * .18})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * 4 * alpha + 2, 0, TAU);
+            ctx.fill();
+          }
+        }
+
+        ctx.globalCompositeOperation = 'source-over';
+        if (particles.length || hovered) {
+          requestAnimationFrame(loop);
+        } else {
+          running = false;
+          ctx.clearRect(0, 0, w, h);
+        }
+      }
+
+      /* --- rastro do mouse --- */
+      addEventListener('pointermove', (e) => {
+        if (lastX !== null) {
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          const steps = Math.min(3, 1 + Math.floor(Math.hypot(dx, dy) / 22));
+          for (let i = 0; i < steps; i++) {
+            const t = (i + 1) / steps;
+            spawn(
+              lastX + dx * t + rand(-1, 1), lastY + dy * t + rand(-1, 1),
+              rand(-.25, .25), rand(-.5, -.05),
+              rand(16, 30), rand(.6, 1.3), -.005, true
+            );
+          }
+        }
+        lastX = e.clientX;
+        lastY = e.clientY;
+      }, { passive: true });
+
+      /* --- faiscas nas redes --- */
+      document.addEventListener('pointerover', (e) => {
+        const link = linkUnder(e);
+        if (!link || link === hovered) return;
+        hovered = link;
+        burst(link, 12);
+        if (!running) loop();
+        if (e.pointerType === 'touch') {
+          clearTimeout(touchTimer);
+          touchTimer = setTimeout(() => { hovered = null; }, 900);
+        }
+      });
+      document.addEventListener('pointerout', (e) => {
+        const link = linkUnder(e);
+        if (link && link === hovered && !(e.relatedTarget && link.contains(e.relatedTarget))) hovered = null;
+      });
+      document.addEventListener('pointerdown', (e) => {
+        const link = linkUnder(e);
+        if (link) burst(link, 30);
+      });
+    }
+
+    /* ==========================================================================
+       CURSOR DE BRASA (so em computadores com mouse)
+       ========================================================================== */
+
+    function initEmberCursor() {
+      if (!isDesktopPointer) return;
+
+      const root = document.documentElement;
+      let el = null;
+      let targetX = 0, targetY = 0, x = 0, y = 0;
+      let animating = false;
+
+      function create() {
+        el = document.createElement('div');
+        el.id = 'ember-cursor';
+        el.setAttribute('aria-hidden', 'true');
+        root.appendChild(el); // fora do body: o tremor do meteoro nao o move
+        root.classList.add('hide-cursor');
+      }
+
+      function follow() {
+        const ease = reduceMotion ? 1 : .45;
+        x += (targetX - x) * ease;
+        y += (targetY - y) * ease;
+        el.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+        if (Math.abs(targetX - x) > .2 || Math.abs(targetY - y) > .2) requestAnimationFrame(follow);
+        else animating = false;
+      }
+
+      addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        if (!el) { create(); x = e.clientX; y = e.clientY; }
+        targetX = e.clientX;
+        targetY = e.clientY;
+        el.classList.add('on');
+        if (!animating) { animating = true; requestAnimationFrame(follow); }
+      }, { passive: true });
+
+      document.addEventListener('pointerover', (e) => {
+        if (!el) return;
+        const clickable = e.target.closest && e.target.closest('#btn, #sub a, #star, #nick');
+        el.classList.toggle('target', !!clickable);
+      });
+      document.addEventListener('pointerdown', () => el && el.classList.add('press'));
+      addEventListener('pointerup', () => el && el.classList.remove('press'));
+      root.addEventListener('mouseleave', () => el && el.classList.remove('on'));
+      root.addEventListener('mouseenter', () => el && el.classList.add('on'));
+    }
+
+    /* ==========================================================================
+       BURACO NEGRO: horizonte de eventos, disco de acrecao girando e anel de luz
+       (desenhado no canvas dentro do botao central)
+       ========================================================================== */
+
+    function initBlackHole() {
+      const canvas = $('#hole');
+      const menu = $('#menu');
+      const g = canvas.getContext('2d');
+      const { particles: COUNT, tilt: TILT, angle: ANGLE, speed: SPEED } = CONFIG.blackHole;
+
+      /* cor do disco: branco no centro, vermelho nas bordas */
+      const PALETTE = [[0, 255, 255, 255], [.3, 255, 235, 235], [.62, 235, 20, 40], [1, 190, 0, 25]];
+
+      let size = 0, cx = 0, cy = 0;
+      let horizon = 0, innerRadius = 0, outerRadius = 0;
+      let particles = [];
+      let energy = 0;      // 0 = parado, 1 = menu aberto (mais rapido e mais brilhante)
+      let lastTime = 0;
+
+      function colorAt(u) {
+        for (let i = 1; i < PALETTE.length; i++) {
+          if (u <= PALETTE[i][0]) {
+            const a = PALETTE[i - 1];
+            const b = PALETTE[i];
+            const t = (u - a[0]) / (b[0] - a[0]);
+            return [1, 2, 3].map((k) => Math.round(a[k] + (b[k] - a[k]) * t));
+          }
+        }
+        return [190, 0, 25];
+      }
+
+      function resetParticle(p) {
+        p.u = Math.pow(Math.random(), 1.5); // 0 = borda de dentro, 1 = borda de fora
+        p.theta = rand(0, TAU);
+        return p;
+      }
+
+      function measure() {
+        size = canvas.clientWidth || canvas.parentNode.clientWidth || 200;
+        const dpr = Math.min(devicePixelRatio || 1, 2);
+        canvas.width = canvas.height = Math.round(size * dpr);
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cx = cy = size / 2;
+        horizon = size / 2 * .27;
+        innerRadius = horizon * 1.55;
+        outerRadius = size / 2 * .94;
+      }
+
+      /* ponto do disco (visto de lado e girado) */
+      function diskPoint(radius, theta) {
+        const dx = radius * Math.cos(theta);
+        const dy = TILT * radius * Math.sin(theta);
+        const cos = Math.cos(ANGLE), sin = Math.sin(ANGLE);
+        return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
+      }
+
+      /* luz do disco curvada pela gravidade, passando por cima (top) e por baixo */
+      function lensArc(top, radiusY, lineWidth, alpha, boost) {
+        const gradient = g.createLinearGradient(cx - horizon * 2.45, 0, cx + horizon * 2.45, 0);
+        gradient.addColorStop(0, `rgba(${COLOR.white},${Math.min(1, alpha * boost)})`);
+        gradient.addColorStop(.5, `rgba(${COLOR.white},${Math.min(1, alpha * .85 * boost)})`);
+        gradient.addColorStop(1, `rgba(${COLOR.red},${Math.min(1, alpha * .5 * boost)})`);
+        g.strokeStyle = gradient;
+        g.lineCap = 'round';
+        for (const [widthFactor, layerAlpha] of [[5, .14], [2.2, .38], [1, 1]]) {
+          g.globalAlpha = layerAlpha;
+          g.lineWidth = lineWidth * widthFactor;
+          g.beginPath();
+          g.ellipse(cx, cy, horizon * 2.45, radiusY, ANGLE, top ? Math.PI : 0, top ? 2 * Math.PI : Math.PI);
+          g.stroke();
+        }
+        g.globalAlpha = 1;
+      }
+
+      /* corpo do disco (metade de tras ou da frente do buraco) */
+      function diskBody(front, boost) {
+        g.save();
+        g.translate(cx, cy);
+        g.rotate(ANGLE);
+        g.beginPath();
+        g.rect(-outerRadius, front ? 0 : -outerRadius, outerRadius * 2, outerRadius);
+        g.clip();
+        g.scale(1, TILT);
+
+        const gradient = g.createRadialGradient(0, 0, 0, 0, 0, outerRadius);
+        const inner = innerRadius / outerRadius;
+        const dim = front ? 1 : .55;
+        gradient.addColorStop(0, `rgba(${COLOR.white},0)`);
+        gradient.addColorStop(Math.max(0, inner - .05), `rgba(${COLOR.white},0)`);
+        gradient.addColorStop(inner, `rgba(${COLOR.white},${Math.min(1, .5 * boost * dim)})`);
+        gradient.addColorStop(inner + .16, `rgba(${COLOR.red},${Math.min(1, .38 * boost * dim)})`);
+        gradient.addColorStop(.82, `rgba(${COLOR.red},${.16 * boost * dim})`);
+        gradient.addColorStop(1, `rgba(${COLOR.red},0)`);
+        g.fillStyle = gradient;
+        g.beginPath();
+        g.arc(0, 0, outerRadius, 0, TAU);
+        g.fill();
+        g.restore();
+      }
+
+      /* riscos de gas girando (mais claros do lado que vem na nossa direcao) */
+      function diskParticles(front, boost) {
+        g.lineCap = 'round';
+        for (const p of particles) {
+          if ((Math.sin(p.theta) > 0) !== front) continue;
+          const radius = innerRadius + (outerRadius - innerRadius) * p.u;
+          const [r, gr, b] = colorAt(p.u);
+          const doppler = .55 + .45 * -Math.cos(p.theta);
+          const alpha = Math.min(1, (1 - .55 * p.u) * doppler * boost * (front ? 1 : .5));
+          const head = diskPoint(radius, p.theta);
+          const tail = diskPoint(radius, p.theta - .13 * (1 + energy));
+
+          g.strokeStyle = `rgba(${r},${gr},${b},${alpha})`;
+          g.lineWidth = (1.1 + 1.6 * (1 - p.u)) * (size / 200);
+          g.beginPath();
+          g.moveTo(tail[0], tail[1]);
+          g.lineTo(head[0], head[1]);
+          g.stroke();
+        }
+      }
+
+      function update(dt) {
+        const target = menu.matches('.open, .swallowing') ? 1 : 0;
+        energy += (target - energy) * Math.min(1, dt * 2.5);
+        for (const p of particles) {
+          const radius = innerRadius + (outerRadius - innerRadius) * p.u;
+          p.theta += SPEED * Math.pow(innerRadius / radius, 1.5) * (1 + 1.1 * energy) * dt;
+          p.u -= dt * .02 * (1 + energy); // o gas cai aos poucos para dentro
+          if (p.u < 0) { resetParticle(p); p.u = 1; }
+        }
+      }
+
+      function draw() {
+        const boost = 1 + .6 * energy;
+        g.clearRect(0, 0, size, size);
+        g.globalCompositeOperation = 'lighter';
+
+        /* parte de tras do disco e luz curvada */
+        diskBody(false, boost);
+        diskParticles(false, boost);
+        lensArc(true, horizon * 1.75, size * .011 + .6, .95, boost);
+        lensArc(false, horizon * 1.3, size * .006 + .4, .22, boost);
+
+        /* horizonte de eventos (o preto) */
+        g.globalCompositeOperation = 'source-over';
+        const shade = g.createRadialGradient(cx, cy, horizon * .9, cx, cy, horizon * 1.16);
+        shade.addColorStop(0, 'rgba(0,0,0,1)');
+        shade.addColorStop(.62, 'rgba(0,0,0,1)');
+        shade.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = shade;
+        g.beginPath();
+        g.arc(cx, cy, horizon * 1.16, 0, TAU);
+        g.fill();
+
+        /* parte da frente do disco e anel de fotons */
+        g.globalCompositeOperation = 'lighter';
+        diskBody(true, boost);
+        diskParticles(true, boost);
+        for (const [widthFactor, alpha] of [[5, .1], [2.4, .28], [1, .85]]) {
+          g.strokeStyle = `rgba(${COLOR.white},${Math.min(1, alpha * boost)})`;
+          g.lineWidth = (size * .007 + .4) * widthFactor;
+          g.beginPath();
+          g.arc(cx, cy, horizon * 1.1, 0, TAU);
+          g.stroke();
+        }
+        g.globalCompositeOperation = 'source-over';
+      }
+
+      function frame(time) {
+        const dt = Math.min(.05, Math.max(0, (time - lastTime) / 1000));
+        lastTime = time;
+        if ((canvas.clientWidth || size) !== size) measure();
+        update(dt);
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      measure();
+      particles = Array.from({ length: COUNT }, () => resetParticle({}));
+      if (reduceMotion) draw(); else requestAnimationFrame(frame);
+      addEventListener('resize', () => { measure(); if (reduceMotion) draw(); });
+    }
+
+    /* ==========================================================================
+       INICIO
+       ========================================================================== */
+
+    initBackground();
+    initMenu();
+    initCreatorBadge();
+    initLinks();
+    initPointerEffects();
+    initEmberCursor();
+    initBlackHole();
+  </script>
+</body>
+</html>
